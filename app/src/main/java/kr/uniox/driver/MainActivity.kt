@@ -39,6 +39,9 @@ class MainActivity : Activity() {
     private var isConnected = false
     private var scanning = false
     private var lastAlarmNotified = false
+    private var needCheck = false
+    private var sensorOk = true
+    private var lastCheckedTime = "-"
 
     private lateinit var statusDot: View
     private lateinit var tvConnStatus: TextView
@@ -50,6 +53,8 @@ class MainActivity : Activity() {
     private lateinit var tvTemp: TextView
     private lateinit var tvHum: TextView
     private lateinit var tvDoor: TextView
+    private lateinit var btnCheckDone: Button
+    private lateinit var tvLastChecked: TextView
     private lateinit var btnClear: Button
     private lateinit var btnTest: Button
     private lateinit var btnOpen: Button
@@ -116,7 +121,7 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "UNIOX 관제"
+            text = "UNIOX Guard"
             textSize = 22f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#F1F5F9"))
@@ -191,6 +196,28 @@ class MainActivity : Activity() {
         alarmCard.addView(tvAlarmState)
         alarmCard.addView(suspRow)
         alarmCard.addView(progressSuspicion)
+        btnCheckDone = makeBtn("마지막 하차 확인 완료", "#D97706").apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            setOnClickListener {
+                sendCommand("CHECK:DONE")
+                val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                lastCheckedTime = fmt.format(java.util.Date())
+                needCheck = false
+                visibility = View.GONE
+                tvLastChecked.text = "최근 확인 완료: $lastCheckedTime"
+                tvLastChecked.visibility = View.VISIBLE
+            }
+        }
+        tvLastChecked = TextView(this).apply {
+            text = ""
+            textSize = 12f
+            setTextColor(Color.parseColor("#94A3B8"))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+        }
+        alarmCard.addView(btnCheckDone)
+        alarmCard.addView(tvLastChecked)
         root.addView(alarmCard)
 
         // 환경 타일 3개
@@ -438,8 +465,35 @@ class MainActivity : Activity() {
                         val d = p.drop(2).toIntOrNull() ?: 180
                         tvDoor.text = if (d <= 60) "열림" else "닫힘"
                     }
+                    p.startsWith("C:") -> needCheck = (p.drop(2) == "1")
+                    p.startsWith("K:") -> sensorOk = (p.drop(2) == "1")
                 }
             }
+            when {
+                alarmNow -> {
+                    tvAlarmState.text = "갇힘 경보 발동"
+                    tvAlarmState.setTextColor(Color.parseColor("#EF4444"))
+                    alarmCard.background = cardBg("#2A1215")
+                }
+                !sensorOk -> {
+                    tvAlarmState.text = "센서 확인 필요"
+                    tvAlarmState.setTextColor(Color.parseColor("#F59E0B"))
+                    alarmCard.background = cardBg("#1F1A12")
+                }
+                needCheck -> {
+                    tvAlarmState.text = "탑승자 확인 필요"
+                    tvAlarmState.setTextColor(Color.parseColor("#F59E0B"))
+                    alarmCard.background = cardBg("#1F1A12")
+                }
+                else -> {
+                    tvAlarmState.text = "안전 대기"
+                    tvAlarmState.setTextColor(Color.parseColor("#10B981"))
+                    alarmCard.background = cardBg("#111827")
+                }
+            }
+            btnCheckDone.visibility = if (needCheck) View.VISIBLE else View.GONE
+            btnCheckDone.isEnabled = needCheck && isConnected
+            btnCheckDone.alpha = if (needCheck && isConnected) 1.0f else 0.45f
             if (alarmNow && !lastAlarmNotified) {
                 showAlarmNotification(temp)
             }
